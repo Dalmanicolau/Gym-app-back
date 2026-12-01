@@ -5,6 +5,8 @@ const memberSchema = new mongoose.Schema({
   email: { type: String, trim: true, lowercase: true },
   cellphone: { type: String, trim: true },
   dni: { type: String, trim: true },
+  // Observaciones libres del gimnasio sobre el socio.
+  notes: { type: String, trim: true, maxlength: 500 },
   birthday: Date,
   plan: {
     type: { type: String, enum: ['Mensual', 'Semestral'], required: true },

@@ -46,7 +46,8 @@ export const buildNotifications = async () => {
       },
     };
     const exp = member.plan?.expirationDate;
-    if (exp) {
+    // Solo socios que ya pagaron alguna vez: los "sin pago" no tienen plan que venza.
+    if (exp && member.plan?.lastRenewalDate) {
       const days = Math.round((moment.utc(exp).startOf('day').valueOf() - today.valueOf()) / DAY_MS);
       if (days >= 0 && days <= 3) {
         const when = days === 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} días`;

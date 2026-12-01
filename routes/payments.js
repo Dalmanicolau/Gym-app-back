@@ -5,6 +5,7 @@ import Member from "../models/Members.js";
 import Activity from "../models/Activity.js";
 import { validateObjectId, requireAdmin } from "../middleware/auth.js";
 import { addMonths, monthRangeAR, dayRangeAR, todayStringAR, nextExpiration, TIMEZONE } from "../utils/dates.js";
+import { getSettings } from "../utils/settings.js";
 
 const router = express.Router();
 
@@ -154,11 +155,25 @@ router.post("/", async (req, res) => {
     if (!Number.isInteger(months) || months < 1 || months > 24) return res.status(422).json({ message: "La cantidad de meses debe estar entre 1 y 24." });
     if (!PAYMENT_METHODS.includes(method)) return res.status(422).json({ message: "Método de pago inválido." });
 
+    // Descuento o recargo opcional: { kind: 'descuento' | 'recargo', amount, reason }
+    let adjustment;
+    if (req.body.adjustment && req.body.adjustment.kind) {
+      const { kind } = req.body.adjustment;
+      const adjustmentAmount = Number(req.body.adjustment.amount);
+      const reason = String(req.body.adjustment.reason || "").trim().slice(0, 100);
+      if (!["descuento", "recargo"].includes(kind)) return res.status(422).json({ message: "Tipo de ajuste inválido." });
+      if (!Number.isFinite(adjustmentAmount) || adjustmentAmount <= 0) {
+        return res.status(422).json({ message: "El descuento o recargo debe ser mayor a 0." });
+      }
+      adjustment = { kind, amount: adjustmentAmount, reason };
+    }
+
     const member = await Member.findById(memberId);
     if (!member) return res.status(404).json({ message: "Socio no encontrado" });
 
     const startFrom = ['expiration', 'today'].includes(req.body.startFrom) ? req.body.startFrom : undefined;
-    const newExpiration = nextExpiration(member.plan, months, undefined, startFrom);
+    const { graceDays } = await getSettings();
+    const newExpiration = nextExpiration(member.plan, months, undefined, startFrom, graceDays);
 
     const payment = await Payment.create({
       member: member._id,
@@ -168,6 +183,7 @@ router.post("/", async (req, res) => {
       method,
       date: new Date(),
       activity: member.activities,
+      adjustment,
       previousExpiration: member.plan.expirationDate,
       previousLastRenewal: member.plan.lastRenewalDate,
     });

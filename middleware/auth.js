@@ -20,12 +20,16 @@ export const getUserFromRequest = async (req) => {
   }
 };
 
-// Bloquea cualquier ruta si no hay una sesión válida.
-export const protectRoute = async (req, res, next) => {
+export const isAdminUser = (user) => Boolean(user) && (!user.role || user.role === 'admin');
+
+const authenticate = (allowKiosk) => async (req, res, next) => {
   try {
     const user = await getUserFromRequest(req);
     if (!user) {
       return res.status(401).json({ message: 'Sesión inválida o vencida. Volvé a iniciar sesión.' });
+    }
+    if (user.role === 'kiosco' && !allowKiosk) {
+      return res.status(403).json({ message: 'Este usuario solo puede usar la pantalla de ingreso.' });
     }
     req.user = user;
     next();
@@ -35,9 +39,15 @@ export const protectRoute = async (req, res, next) => {
   }
 };
 
+// Bloquea cualquier ruta si no hay una sesión válida. El usuario "kiosco" no pasa.
+export const protectRoute = authenticate(false);
+
+// Igual, pero también deja pasar al usuario "kiosco" (pantalla de ingreso).
+export const protectAnyRole = authenticate(true);
+
 // Solo administradores. Va después de protectRoute.
 export const requireAdmin = (req, res, next) => {
-  if (req.user?.role === 'recepcion') {
+  if (!isAdminUser(req.user)) {
     return res.status(403).json({ message: 'Esta acción solo la puede hacer un administrador.' });
   }
   next();

@@ -42,9 +42,9 @@ export const GRACE_DAYS = 30;
 // - Primer pago (sin lastRenewalDate): desde la fecha de inicio del plan.
 // - Plan vigente: desde el vencimiento actual (pagar antes no hace perder días).
 // - Plan vencido: desde el vencimiento anterior (venció el 3/11, paga el 15/11 -> vence el 3/12).
-//   Si venció hace más de GRACE_DAYS (dejó de venir y vuelve), desde hoy.
+//   Si venció hace más de graceDays (configurable, 30 por defecto), desde hoy.
 //   startFrom ('expiration' | 'today') permite elegirlo a mano al cobrar.
-export const nextExpiration = (plan, months, today = todayAR(), startFrom) => {
+export const nextExpiration = (plan, months, today = todayAR(), startFrom, graceDays = GRACE_DAYS) => {
   const currentExpiration = toDateOnly(plan.expirationDate);
   let base;
   if (!plan.lastRenewalDate) base = toDateOnly(plan.initDate);
@@ -52,7 +52,7 @@ export const nextExpiration = (plan, months, today = todayAR(), startFrom) => {
   else if (!currentExpiration) base = today;
   else {
     const daysExpired = Math.round((today - currentExpiration) / (24 * 60 * 60 * 1000));
-    const mode = startFrom || (daysExpired <= GRACE_DAYS ? 'expiration' : 'today');
+    const mode = startFrom || (daysExpired <= graceDays ? 'expiration' : 'today');
     base = mode === 'expiration' ? currentExpiration : today;
   }
   return addMonths(base, months);

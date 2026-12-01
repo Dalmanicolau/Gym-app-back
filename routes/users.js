@@ -2,7 +2,7 @@ import express from 'express';
 import bcrypt from "bcryptjs";
 import User, { ROLES } from "../models/User.js"
 import generateAndSetCookie from "../utils/generateToken.js"
-import { protectRoute, requireAdmin, getUserFromRequest, loginRateLimit, clearLoginAttempts, validateObjectId } from "../middleware/auth.js";
+import { protectRoute, protectAnyRole, requireAdmin, isAdminUser, getUserFromRequest, loginRateLimit, clearLoginAttempts, validateObjectId } from "../middleware/auth.js";
 
 const router = express.Router();
 
@@ -23,7 +23,7 @@ router.post('/signup', async (req, res) => {
         if (usersCount > 0 && !requester) {
             return res.status(401).json({ message: "Solo un usuario logueado puede crear nuevos usuarios." });
         }
-        if (requester?.role === 'recepcion') {
+        if (requester && !isAdminUser(requester)) {
             return res.status(403).json({ message: "Solo un administrador puede crear usuarios." });
         }
 
@@ -84,7 +84,7 @@ const logout = (req, res) => {
 router.post('/logout', logout);
 
 // Usuario de la sesión actual
-router.get('/me', protectRoute, (req, res) => {
+router.get('/me', protectAnyRole, (req, res) => {
     res.status(200).json({ _id: req.user._id, username: req.user.username, role: req.user.role });
 });
 

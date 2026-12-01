@@ -31,6 +31,12 @@ const paymentSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
+  // Descuento o recargo aplicado al cobrar. amount es siempre el monto final cobrado.
+  adjustment: {
+    kind: { type: String, enum: ['descuento', 'recargo'] },
+    amount: { type: Number, min: 0 },
+    reason: { type: String, trim: true, maxlength: 100 },
+  },
   // Datos para poder anular el pago y devolver el vencimiento a como estaba.
   previousExpiration: Date,
   previousLastRenewal: Date,

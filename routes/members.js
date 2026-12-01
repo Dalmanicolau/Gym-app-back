@@ -59,6 +59,7 @@ const parseMember = async (body, memberId = null) => {
       email: email || undefined,
       cellphone: String(body.cellphone || "").trim(),
       dni: dni || undefined,
+      notes: String(body.notes || "").trim().slice(0, 500),
       birthday,
       activities: activityIds,
       automaticRenewal: body.automaticRenewal !== undefined ? Boolean(body.automaticRenewal) : true,
@@ -121,16 +122,20 @@ router.put("/:id", validateObjectId(), async (req, res) => {
   }
 });
 
-// Filtros por estado del plan
+// Filtros por estado del plan. Un socio que nunca pagó no cuenta como activo ni
+// como vencido: tiene su propio estado ("sin pago").
 const statusFilter = (status) => {
   const today = todayAR();
+  const paid = { "plan.lastRenewalDate": { $ne: null } };
   switch (status) {
     case "activos":
-      return { "plan.expirationDate": { $gte: today } };
+      return { ...paid, "plan.expirationDate": { $gte: today } };
     case "por-vencer":
-      return { "plan.expirationDate": { $gte: today, $lte: addDays(today, 7) } };
+      return { ...paid, "plan.expirationDate": { $gte: today, $lte: addDays(today, 7) } };
     case "vencidos":
-      return { "plan.expirationDate": { $lt: today } };
+      return { ...paid, "plan.expirationDate": { $lt: today } };
+    case "sin-pago":
+      return { "plan.lastRenewalDate": null };
     default:
       return {};
   }
@@ -162,7 +167,7 @@ router.get("/", async (req, res) => {
         .lean(),
       Member.countDocuments(query),
       Promise.all(
-        ["todos", "activos", "por-vencer", "vencidos"].map((s) =>
+        ["todos", "activos", "por-vencer", "vencidos", "sin-pago"].map((s) =>
           Member.countDocuments({ ...search, ...statusFilter(s) })
         )
       ),
@@ -171,7 +176,7 @@ router.get("/", async (req, res) => {
     res.status(200).json({
       members,
       total,
-      counts: { todos: counts[0], activos: counts[1], "por-vencer": counts[2], vencidos: counts[3] },
+      counts: { todos: counts[0], activos: counts[1], "por-vencer": counts[2], vencidos: counts[3], "sin-pago": counts[4] },
     });
   } catch (error) {
     console.error("Error al obtener socios:", error);

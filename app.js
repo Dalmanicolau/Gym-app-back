@@ -13,7 +13,10 @@ import notificationRoutes from './routes/notification.js'
 import attendanceRoutes from './routes/attendance.js';
 import priceRoutes from './routes/prices.js';
 import backupRoutes from './routes/backup.js';
-import { protectRoute, requireAdmin } from './middleware/auth.js';
+import kioskRoutes from './routes/kiosk.js';
+import reportRoutes from './routes/reports.js';
+import settingsRoutes from './routes/settings.js';
+import { protectRoute, protectAnyRole, requireAdmin } from './middleware/auth.js';
 import { startBackupSchedule } from './utils/backup.js';
 
 dotenv.config();
@@ -50,9 +53,13 @@ app.use('/api/dashboard', protectRoute, dashboardRoutes);
 app.use('/api/payments', protectRoute, paymentsRoutes);
 app.use('/api/notifications', protectRoute, notificationRoutes);
 app.use('/api/attendance', protectRoute, attendanceRoutes);
+app.use('/api/settings', protectRoute, settingsRoutes);
+// Pantalla de ingreso: también la puede usar el usuario "kiosco"
+app.use('/api/kiosk', protectAnyRole, kioskRoutes);
 // Solo administradores
 app.use('/api/prices', protectRoute, requireAdmin, priceRoutes);
 app.use('/api/backup', protectRoute, requireAdmin, backupRoutes);
+app.use('/api/reports', protectRoute, requireAdmin, reportRoutes);
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'Ruta no encontrada' }));
 

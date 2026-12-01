@@ -3,7 +3,8 @@ import moment from "moment-timezone";
 import Member from "../models/Members.js";
 import Activity from "../models/Activity.js";
 import Payment from "../models/Payment.js";
-import { todayAR, addDays, TIMEZONE } from "../utils/dates.js";
+import Attendance from "../models/Attendance.js";
+import { todayAR, addDays, dayRangeAR, todayStringAR, TIMEZONE } from "../utils/dates.js";
 import { daysUntilBirthday } from "../utils/notifications.js";
 
 const router = express.Router();
@@ -18,17 +19,23 @@ router.get("/", async (req, res) => {
     );
     const yearStart = now.clone().subtract(11, "months").startOf("month").toDate();
     const notVoided = { voided: { $ne: true } };
+    const todayString = todayStringAR();
+    const todayRange = dayRangeAR(todayString);
 
     // Todas las consultas salen juntas (antes iban una detrás de otra,
     // más dos consultas extra por cada actividad).
-    const [members, activities, paymentStats] = await Promise.all([
-      Member.find({}, "name cellphone birthday activities createdAt plan.initDate plan.expirationDate").lean(),
+    const [members, activities, paymentStats, attendanceToday] = await Promise.all([
+      Member.find({}, "name cellphone birthday activities createdAt plan.initDate plan.expirationDate plan.lastRenewalDate").lean(),
       Activity.find({}, "name category available").lean(),
       Payment.aggregate([
         { $match: notVoided },
         {
           $facet: {
             total: [{ $group: { _id: null, amount: { $sum: "$amount" } } }],
+            today: [
+              { $match: { date: { $gte: todayRange.start, $lt: todayRange.end } } },
+              { $group: { _id: null, amount: { $sum: "$amount" }, count: { $sum: 1 } } },
+            ],
             byMonth: [
               { $match: { date: { $gte: yearStart } } },
               {
@@ -47,9 +54,10 @@ router.get("/", async (req, res) => {
           },
         },
       ]),
+      Attendance.countDocuments({ day: todayString }),
     ]);
 
-    const stats = paymentStats[0] || { total: [], byMonth: [], byActivity: [] };
+    const stats = paymentStats[0] || { total: [], today: [], byMonth: [], byActivity: [] };
     const activityById = new Map(activities.map((a) => [String(a._id), a]));
 
     // Ingresos
@@ -65,6 +73,7 @@ router.get("/", async (req, res) => {
     const monthAgo = now.clone().subtract(1, "month").toDate();
     let activeMembersCount = 0;
     let expiredMembersCount = 0;
+    let unpaidMembersCount = 0;
     let membersPerMonth = 0;
     const expiringMembers = [];
     const birthdays = [];
@@ -78,10 +87,13 @@ router.get("/", async (req, res) => {
     for (const member of members) {
       const init = member.plan?.initDate;
       const exp = member.plan?.expirationDate;
-      const isActive = exp && exp >= today;
+      // Quien nunca pagó no cuenta como activo ni como vencido.
+      const hasPaid = Boolean(member.plan?.lastRenewalDate);
+      const isActive = hasPaid && exp && exp >= today;
 
       if (isActive) activeMembersCount += 1;
-      else expiredMembersCount += 1;
+      else if (hasPaid) expiredMembersCount += 1;
+      else unpaidMembersCount += 1;
       if (member.createdAt >= monthAgo) membersPerMonth += 1;
 
       if (isActive && exp <= nextWeek) {
@@ -101,7 +113,7 @@ router.get("/", async (req, res) => {
       }
 
       // Activo en un mes = el plan cubría algún día de ese mes.
-      if (init && exp) {
+      if (hasPaid && init && exp) {
         monthBounds.forEach(({ start, end }, i) => {
           if (init < end && exp >= start) activeMembersTable[i] += 1;
         });
@@ -117,6 +129,10 @@ router.get("/", async (req, res) => {
       membersCount: members.length,
       activeMembersCount,
       expiredMembersCount,
+      unpaidMembersCount,
+      attendanceToday,
+      todayIncome: stats.today?.[0]?.amount || 0,
+      todayPayments: stats.today?.[0]?.count || 0,
       expiringMembersCount: expiringMembers.length,
       membersPerMonth,
       totalActivity: activities.filter((a) => a.available !== false).length,
